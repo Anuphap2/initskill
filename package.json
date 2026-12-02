@@ -1,9 +1,9 @@
 {
   "name": "local-agent-skill-manager",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Interactive local Markdown rule compiler for AI coding assistants",
+  "description": "Antigravity-first local agent skill manager CLI with 3 core workflow skills and deterministic Git hooks",
   "engines": {
     "node": ">=20"
   },
@@ -15,7 +15,9 @@
     "file-safety.mjs",
     "skills-manager.mjs",
     "release-bundle.mjs",
+    "sync-global-skills.mjs",
     "skills/",
+    "hooks/",
     "README.md",
     "CHANGELOG.md",
     "DISTRIBUTION.md",
@@ -30,7 +32,7 @@
     "initskill.cmd"
   ],
   "scripts": {
-    "check": "node --check cli.mjs && node --check file-safety.mjs && node --check skills-manager.mjs && node --check release-bundle.mjs && node --check install.mjs && node --check uninstall.mjs",
+    "check": "node --check cli.mjs && node --check file-safety.mjs && node --check skills-manager.mjs && node --check release-bundle.mjs && node --check sync-global-skills.mjs && node --check hooks/git-guard.mjs && node --check install.mjs && node --check uninstall.mjs",
     "test": "node --test",
     "verify": "npm run check && npm test && npm pack --dry-run",
     "release:bundle": "node release-bundle.mjs"

@@ -11,8 +11,8 @@ import { buildReleaseBundle } from './release-bundle.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const BUILDER = join(ROOT, 'release-bundle.mjs');
-const RUNTIME = ['cli.mjs', 'file-safety.mjs', 'skills-manager.mjs', 'release-bundle.mjs', 'install.mjs', 'uninstall.mjs',
-  'install.ps1', 'uninstall.ps1', 'install.sh', 'uninstall.sh', 'initskill', 'initskill.cmd',
+const RUNTIME = ['cli.mjs', 'file-safety.mjs', 'skills-manager.mjs', 'release-bundle.mjs', 'sync-global-skills.mjs',
+  'install.mjs', 'uninstall.mjs', 'install.ps1', 'uninstall.ps1', 'install.sh', 'uninstall.sh', 'initskill', 'initskill.cmd',
   'README.md', 'CHANGELOG.md', 'DISTRIBUTION.md'];
 
 function fixture(t) {
@@ -158,6 +158,10 @@ test('real package is distributable without tests, repository metadata or depend
   assert.ok(archive.has('package/install.mjs'));
   assert.ok(archive.has('package/npm-shrinkwrap.json'));
   assert.ok(archive.has('package/DISTRIBUTION.md'));
+  assert.ok(archive.has('package/sync-global-skills.mjs'));
+  assert.ok(archive.has('package/hooks/git-guard.mjs'));
+  assert.ok(archive.has('package/skills/eng-build/SKILL.md'));
+  assert.ok(archive.has('package/skills/eng-review/references/security-owasp.md'));
   assert.ok([...archive.keys()].some((path) => path.startsWith('package/skills/')));
   assert.ok([...archive.keys()].every((path) => !/node_modules|\.git\/|\.test\.mjs/.test(path)));
   // Smoke-test the delivered installer without installing dependencies or touching the home directory.

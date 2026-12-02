@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,8 @@ import { sha256, writeFileSafely } from './file-safety.mjs';
 const SOURCE = dirname(fileURLToPath(import.meta.url));
 const INSTALL_MANIFEST = '.install-manifest.json';
 const RUNTIME_FILES = [
-  'cli.mjs', 'file-safety.mjs', 'skills-manager.mjs', 'release-bundle.mjs', 'package.json', 'README.md', 'CHANGELOG.md', 'DISTRIBUTION.md',
+  'cli.mjs', 'file-safety.mjs', 'skills-manager.mjs', 'release-bundle.mjs', 'sync-global-skills.mjs',
+  'package.json', 'README.md', 'CHANGELOG.md', 'DISTRIBUTION.md',
   'install.mjs', 'uninstall.mjs', 'install.ps1', 'uninstall.ps1', 'install.sh', 'uninstall.sh',
   'initskill.cmd', 'initskill',
 ];
@@ -28,10 +29,12 @@ function parseArgs(args) {
 }
 
 function walkFiles(root, prefix = '') {
+  if (!existsSync(join(root, prefix))) return [];
   return readdirSync(join(root, prefix), { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name.startsWith('.') || entry.isSymbolicLink()) return [];
     const path = join(prefix, entry.name);
     if (entry.isDirectory()) return walkFiles(root, path);
-    return entry.isFile() && entry.name.toLowerCase().endsWith('.md') ? [path] : [];
+    return entry.isFile() && /\.(?:md|mjs|json)$/i.test(entry.name) ? [path] : [];
   });
 }
 
@@ -64,6 +67,7 @@ function readSourceFiles() {
     ...RUNTIME_FILES,
     lockfile,
     ...walkFiles(join(SOURCE, 'skills')).map((path) => join('skills', path)),
+    ...walkFiles(join(SOURCE, 'hooks')).map((path) => join('hooks', path)),
   ].map((path) => ({ path: path.replaceAll('\\', '/'), content: readFileSync(join(SOURCE, path), 'utf8') }));
 }
 
@@ -94,7 +98,23 @@ function main() {
   const nextFiles = { ...previousFiles };
   const warnings = [];
   const changes = [];
-  for (const file of readSourceFiles()) {
+  const sourceFiles = readSourceFiles();
+  const sourcePathSet = new Set(sourceFiles.map((file) => file.path));
+  const removals = [];
+  for (const [oldPath, oldHash] of Object.entries(previousFiles)) {
+    if (sourcePathSet.has(oldPath)) continue;
+    const fullPath = ensureInside(target, oldPath);
+    if (!existsSync(fullPath)) {
+      delete nextFiles[oldPath];
+      continue;
+    }
+    if (lstatSync(fullPath).isFile() && (options.force || sha256(readFileSync(fullPath, 'utf8')) === oldHash)) {
+      removals.push({ path: oldPath, fullPath });
+      delete nextFiles[oldPath];
+    }
+  }
+
+  for (const file of sourceFiles) {
     const path = ensureInside(target, file.path);
     const sourceHash = sha256(file.content);
     const exists = existsSync(path);
@@ -128,11 +148,20 @@ function main() {
   }
 
   console.log(`Install directory: ${target}`);
+  for (const item of removals) console.log(`ลบไฟล์รุ่นเก่า: ${item.path}`);
   for (const item of changes) console.log(`${item.action === 'backup' ? 'สำรอง' : item.action === 'update' ? 'อัปเดต' : 'ติดตั้ง'}: ${item.path}`);
   for (const warning of warnings) console.log(`เตือน: ${warning}`);
   if (options.dryRun) { console.log('Dry run: ไม่มีการเปลี่ยนแปลง'); return; }
 
   mkdirSync(target, { recursive: true });
+  for (const item of removals) {
+    rmSync(item.fullPath, { force: true });
+    let parent = dirname(item.fullPath);
+    while (parent.startsWith(`${target}${sep}`) && parent !== target) {
+      try { rmdirSync(parent); } catch { break; }
+      parent = dirname(parent);
+    }
+  }
   for (const item of changes) {
     const destination = ensureInside(target, item.path);
     writeFileSafely(target, item.path, item.content);

@@ -1,108 +1,87 @@
 #!/usr/bin/env node
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { discoverRules, buildGeneratedFiles } from './cli.mjs';
+import { discoverSkills } from './cli.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const targetSkillsDir = join(homedir(), '.gemini', 'config', 'skills');
+const LEGACY_V1_SKILLS = [
+  'backend-mongodb-schema',
+  'backend-nestjs-conventions',
+  'cicd-pipeline-engineering',
+  'core-language-strategy',
+  'core-no-assumptions',
+  'core-skill-authoring',
+  'database-migration-safeguards',
+  'developer-implementation',
+  'devops-observability-health',
+  'frontend-nextjs-app-router',
+  'frontend-tailwind',
+  'git-repository-workflow',
+  'initskill',
+  'loop-test-self-healing-test',
+  'loop-test-tdd-cycle',
+  'security-vulnerability-hardening',
+  'team-engineering-team',
+  'team-subagent-orchestration',
+  'tester-qa-strategy',
+];
 
-if (!existsSync(targetSkillsDir)) {
+function parseArgs(args) {
+  const options = {
+    dryRun: false,
+    pruneLegacy: true,
+    targetDir: join(homedir(), '.gemini', 'config', 'skills'),
+  };
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === '--dry-run') options.dryRun = true;
+    else if (args[i] === '--no-prune') options.pruneLegacy = false;
+    else if (args[i] === '--target-dir') options.targetDir = args[++i];
+    else throw new Error(`Unknown option: ${args[i]}`);
+  }
+  return options;
+}
+
+const options = parseArgs(process.argv.slice(2));
+const targetSkillsDir = options.targetDir;
+const skills = discoverSkills(join(__dirname, 'skills'));
+
+console.log(`Target global skills dir: ${targetSkillsDir}`);
+console.log(`Discovered ${skills.length} v2 skills: ${skills.map((s) => s.name).join(', ')}`);
+
+const pruned = [];
+if (options.pruneLegacy && existsSync(targetSkillsDir)) {
+  for (const legacyName of LEGACY_V1_SKILLS) {
+    const legacyDir = join(targetSkillsDir, legacyName);
+    if (existsSync(legacyDir)) {
+      pruned.push(legacyName);
+      if (!options.dryRun) rmSync(legacyDir, { recursive: true, force: true });
+      console.log(`[PRUNE] ${options.dryRun ? '(dry-run) ' : ''}${legacyName}`);
+    }
+  }
+}
+
+if (!options.dryRun && !existsSync(targetSkillsDir)) {
   mkdirSync(targetSkillsDir, { recursive: true });
 }
 
-// 1. Export all domain/system skills from rules
-const rules = discoverRules(join(__dirname, 'skills'));
-const files = buildGeneratedFiles(rules, process.cwd(), 'skill');
-const skillFiles = files.filter((f) => f.relativePath.startsWith('.agents') && f.relativePath.includes('skills'));
-
-console.log(`Discovered ${rules.length} rules, compiling ${skillFiles.length} skills...`);
-
-for (const file of skillFiles) {
-  const parts = file.relativePath.split(/[\\/]/);
-  const skillName = parts[parts.indexOf('skills') + 1];
-  const skillDir = join(targetSkillsDir, skillName);
-
-  if (!existsSync(skillDir)) {
+for (const skill of skills) {
+  const skillDir = join(targetSkillsDir, skill.name);
+  if (!options.dryRun) {
+    rmSync(skillDir, { recursive: true, force: true });
     mkdirSync(skillDir, { recursive: true });
+    writeFileSync(join(skillDir, 'SKILL.md'), skill.content, 'utf8');
+    for (const extra of skill.extras) {
+      const dest = join(skillDir, ...extra.relativePath.split('/'));
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, extra.content, 'utf8');
+    }
   }
-
-  const destPath = join(skillDir, 'SKILL.md');
-  writeFileSync(destPath, file.content, 'utf8');
-  console.log(`[OK] Exported skill: ${skillName}`);
+  console.log(`[SYNC] ${options.dryRun ? '(dry-run) ' : ''}${skill.name} (SKILL.md + ${skill.extras.length} references)`);
 }
 
-// 2. Export initskill CLI skill for AI assistance
-const initskillSkill = `---
-name: initskill
-description: "Initialize, inspect, validate, and manage local agent skills, rules, and configurations for AI coding assistants (Codex and Antigravity) using the initskill CLI."
----
-
-# Initskill CLI - Local Agent Skill Manager
-
-## Contract
-Apply this skill when the task involves managing agent configurations, installing or adapting project-local skills, checking agent health, or configuring Git policies using \`initskill\`.
-
-## When to Use
-- Initializing agent rules and skills in a workspace: \`initskill init\`
-- Running diagnostic health checks on workspace agent setup: \`initskill doctor\`
-- Listing available built-in skills and profiles: \`initskill list\`
-- Managing project-local skills: \`initskill skill list|create|update|validate|inspect\`
-- Setting repository commit policy: \`initskill config git-policy\`
-
-## Common Commands Reference
-
-### 1. Workspace Diagnostics
-\`\`\`text
-initskill doctor --json
-initskill doctor --target both --mode auto --json
-\`\`\`
-
-### 2. Initializing a Workspace
-\`\`\`text
-# Standard interactive setup
-initskill
-
-# Automated / non-interactive initialization
-initskill init --target both --mode agent --profile general --non-interactive
-initskill init --target antigravity --non-interactive
-initskill init --rules developer-implementation,tester-qa-strategy --non-interactive
-\`\`\`
-
-### 3. Skill Lifecycle & Authoring
-\`\`\`text
-# List local skills
-initskill skill list --json
-
-# Inspect a specific skill
-initskill skill inspect <name> --json
-
-# Create a new local skill
-initskill skill create <name> --description "Description of the skill" --json
-
-# Validate all local skills
-initskill skill validate --json
-\`\`\`
-
-### 4. Git Commit Policy
-\`\`\`text
-initskill config git-policy ask
-initskill config git-policy auto
-initskill config git-policy off
-\`\`\`
-
-## Verification
-Always run \`initskill doctor --json\` after running \`initskill init\` or modifying agent configurations to ensure all files and manifests are valid.
-`;
-
-const initskillDir = join(targetSkillsDir, 'initskill');
-if (!existsSync(initskillDir)) {
-  mkdirSync(initskillDir, { recursive: true });
-}
-const initskillPath = join(initskillDir, 'SKILL.md');
-writeFileSync(initskillPath, initskillSkill, 'utf8');
-console.log('[OK] Exported CLI skill: initskill');
-
-console.log(`\nSuccessfully exported all skills to ${targetSkillsDir}`);
+console.log(
+  `\n${options.dryRun ? 'Dry run complete' : 'Sync complete'}: pruned ${pruned.length} legacy v1 skills, synced ${skills.length} v2 skills.`,
+);

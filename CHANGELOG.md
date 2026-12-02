@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 — 2026-12-02
+
+- **Breaking (Clean Redesign)**: Consolidated 18 overlapping prose rules into **3 high-signal Antigravity-native workflow skills** (`eng-build`, `eng-review`, `eng-ship`) with progressive-disclosure `references/` subdirectories.
+- **Zero Boilerplate Compilation**: Removed the 55-line `compileSkill()` wrapper; bundled skills are valid `SKILL.md` packages copied directly alongside their `references/` files.
+- **Antigravity Lifecycle Hook**: Added cross-platform `PreToolUse` Git guardrail (`.agents/hooks.json` + `.agents/hooks/git-guard.mjs`) enforcing destructive command blocks (`git push --force`, `git reset --hard`, `git clean -f`, `git add -A`, secret staging) and project `git.commitPolicy` (`ask` / `auto` / `off`).
+- **Lean `AGENTS.md` & Modern Targets**: Dropped legacy `.agents/agents/*/agent.md` (with outdated v1 tool names) and redundant `.agents/rules/00-engineering-team.md` from default init; defaulted target to `antigravity` with `core`, `minimal`, `review` profiles (and compatibility aliases for v1 profile names).
+- **Doctor v2 & Global Sync**: Upgraded `initskill doctor` to verify `references/` links and `hooks.json` scripts; upgraded `sync-global-skills.mjs` with `--dry-run` and automatic pruning of legacy v1 skill folders.
+- **Installer Upgrade Pruning**: Updated `install.mjs` and `release-bundle.mjs` to bundle `hooks/`, `sync-global-skills.mjs`, and prune obsolete unmodified v1 files on upgrade.
+
 ## 1.3.0 — 2026-10-06
 
 - Registered project-scoped Codex native custom agents and explicitly dispatchable Antigravity subagents, with an independent read-only Reviewer.

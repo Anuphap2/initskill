@@ -10,12 +10,12 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const REQUIRED_FILES = [
-  'package.json', 'cli.mjs', 'file-safety.mjs', 'skills-manager.mjs', 'release-bundle.mjs', 'install.mjs', 'uninstall.mjs',
-  'install.ps1', 'uninstall.ps1', 'install.sh', 'uninstall.sh', 'initskill', 'initskill.cmd',
+  'package.json', 'cli.mjs', 'file-safety.mjs', 'skills-manager.mjs', 'release-bundle.mjs', 'sync-global-skills.mjs',
+  'install.mjs', 'uninstall.mjs', 'install.ps1', 'uninstall.ps1', 'install.sh', 'uninstall.sh', 'initskill', 'initskill.cmd',
   'npm-shrinkwrap.json', 'README.md', 'CHANGELOG.md', 'DISTRIBUTION.md',
 ];
 const OPTIONAL_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'NOTICE'];
-const PROTECTED_DIRS = ['skills', 'node_modules', '.git', '.agents', '.codex'];
+const PROTECTED_DIRS = ['skills', 'hooks', 'node_modules', '.git', '.agents', '.codex'];
 
 const SYSTEM_ROOT_ALIASES = new Set(process.platform === 'darwin' ? ['/var', '/tmp', '/etc'] : []);
 
@@ -70,19 +70,20 @@ function sourceSnapshot(source) {
   }
   for (const path of REQUIRED_FILES) add(path);
   for (const path of OPTIONAL_FILES) if (statIfPresent(join(source, path))) add(path);
-  function skills(path) {
+  function collectDir(path, extPattern) {
     const absolute = join(source, path);
     assertNoLinks(absolute);
-    if (!statIfPresent(absolute)?.isDirectory()) throw new Error(`Missing skills directory: ${path}`);
+    if (!statIfPresent(absolute)?.isDirectory()) throw new Error(`Missing directory: ${path}`);
     for (const entry of readdirSync(absolute, { withFileTypes: true })) {
       const child = `${path}/${entry.name}`;
       if (entry.isSymbolicLink()) throw new Error(`Refusing symbolic link in package: ${child}`);
       if (entry.name.startsWith('.') || PROTECTED_DIRS.includes(entry.name)) continue;
-      if (entry.isDirectory()) skills(child);
-      else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) add(child);
+      if (entry.isDirectory()) collectDir(child, extPattern);
+      else if (entry.isFile() && extPattern.test(entry.name)) add(child);
     }
   }
-  skills('skills');
+  collectDir('skills', /\.(?:md|mjs|json)$/i);
+  if (statIfPresent(join(source, 'hooks'))) collectDir('hooks', /\.(?:mjs|json)$/i);
   if (![...files.keys()].some((path) => path.startsWith('skills/'))) throw new Error('No builtin Markdown skills found');
   const pkg = JSON.parse(files.get('package.json').toString());
   if (!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(pkg.name ?? '')
