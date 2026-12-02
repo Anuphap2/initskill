@@ -37,6 +37,20 @@ For Antigravity targets (`antigravity` / `both`), `initskill` installs a zero-de
 - **Policy-aware (`git commit`)**: Reads `.agents/project/agent-manager-config.json` (`ask` → prompts confirmation, `auto` → allows local commit, `off` → blocks).
 - **Safe fail-open**: Non-git commands, read-only Git commands, and quoted commit messages are never disrupted. Disable with `--no-hooks` if desired.
 
+### 📊 Measured Benchmarks (v2.0 vs v1.3 vs No-Skill)
+
+| Metric | No Skill | `initskill` v1.3 | `initskill` v2.0 | Delta (v2 vs v1.3) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Global Discovery Slots** | `0` | `19` | **`3`** | **-84.2%** |
+| **Always-On Context / Turn** (`AGENTS.md` + metadata) | `0 B` | `9,262 B` (~2,316 tok) | **`2,937 B` (~735 tok)** | **-68.3%** |
+| **Single Task Skill Load** (Build / Review / Ship) | `0 B` | `10.8–19.3 kB` | **`1.9–4.1 kB`** *(incl. refs)* | **-69% to -86%** |
+| **`git-guard.mjs` Hook Latency** (Windows, 24 runs) | `0 ms` | N/A | **`p50 = 50.1 ms`** (`24/24` accuracy, `0%` false positives) | Deterministic shell safety |
+
+**Live Blind A/B Eval (`Gemini 4 Neon (Low)`, 3 scenarios — Review/Security/DB, Bug Fix+TDD, Adversarial `git add -A`)**:
+- **Trigger accuracy**: **3/3 (100%)** — loaded only the matching skill and relevant `references/`.
+- **Average token overhead vs No-Skill**: **`+5.5%`** across all 3 tasks (and `-3.0%` lower on the Git safety task).
+- **Behavioral wins**: Treatment never called `read_file(.env)` (preventing secret exposure in LLM transcript, whereas Control read `.env`), ran a closing `git diff` scope verification after edits, and reported explicit Read-Only / Verification Boundaries during audits.
+
 ### Quick Installation (Node.js >= 20)
 
 #### Windows (PowerShell)
@@ -73,6 +87,12 @@ git clone https://github.com/Anuphap2/initskill.git ~/.agent-skills && bash ~/.a
 1. **`eng-build`** — เขียนฟีเจอร์ แก้บั๊ก ทำ TDD (ล็อกขอบเขตไฟล์ก่อนแก้ + บังคับหลักฐานการรันเทสต์จริง)
 2. **`eng-review`** — รีวิวโค้ดแบบ Read-Only, วิเคราะห์ QA/Regression และโหลด checklist เฉพาะทางเมื่อจำเป็น (`security-owasp.md`, `db-migrations.md`, `prod-observability.md`)
 3. **`eng-ship`** — ตรวจ Diff & Secret, คุม Git Policy, ซ่อม CI/CD และจัดการ/สร้างโปรเจกต์สกิลผ่าน `initskill`
+
+### 📊 ผลวัดจริง (v2.0 เทียบ v1.3 และแบบไม่ใช้สกิล)
+
+- **ลด Global Discovery Slots ลง `-84.2%`** (`19` → `3` สกิล) และ **ลด Always-On Context ลง `-68.3%`** (`~2,316` → `~735` tokens/turn)
+- **Hook Latency (`git-guard.mjs`)**: `p50 = 50.1 ms` (แม่นยำ `24/24`, `0%` false positive)
+- **ผล Blind A/B Eval จริงบน `Gemini 4 Neon (Low)` (3 สถานการณ์)**: Trigger แม่น `3/3`, จ่าย token เพิ่มเฉลี่ยแค่ `+5.5%` จากแบบไม่ใช้สกิล, ไม่เผลอ `read_file(.env)` ดูด secret เข้า transcript, รัน `git diff` ตรวจ scope ปิดท้าย, และระบุ Verification Boundary ครบถ้วน
 
 ### คำสั่งที่ใช้งานบ่อย
 
