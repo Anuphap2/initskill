@@ -38,6 +38,6 @@
     "release:bundle": "node release-bundle.mjs"
   },
   "dependencies": {
-    "@inquirer/prompts": "^7.5.0"
+    "@inquirer/prompts": "^9.0.0"
   }
 }
